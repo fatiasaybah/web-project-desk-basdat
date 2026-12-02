@@ -4,6 +4,9 @@ require_once __DIR__ . '/../config/db.php';
 
 $pageTitle = 'Daftar Proyek';
 
+// Mengambil kata kunci pencarian
+$search = trim($_GET['search'] ?? '');
+
 $sql = "
     SELECT
         p.id_project,
@@ -18,10 +21,38 @@ $sql = "
         ON c.id_customer = p.id_customer
     JOIN employee e
         ON e.id_employee = p.id_employee
-    ORDER BY p.tanggal_mulai DESC, p.id_project
 ";
 
-$projects = $pdo->query($sql)->fetchAll();
+if ($search !== '') {
+    $sql .= "
+        WHERE
+            p.id_project ILIKE :id
+            OR p.nama_project ILIKE :nama
+            OR c.nama_perusahaan ILIKE :customer
+            OR e.nama_employee ILIKE :employee
+            OR p.status ILIKE :status
+    ";
+}
+
+$sql .= " ORDER BY p.tanggal_mulai DESC, p.id_project";
+
+$stmt = $pdo->prepare($sql);
+
+if ($search !== '') {
+    $keyword = '%' . $search . '%';
+
+    $stmt->execute([
+        ':id' => $keyword,
+        ':nama' => $keyword,
+        ':customer' => $keyword,
+        ':employee' => $keyword,
+        ':status' => $keyword
+    ]);
+} else {
+    $stmt->execute();
+}
+
+$projects = $stmt->fetchAll();
 
 function projectStatusColor($status) {
     if ($status === 'Completed') {
@@ -67,6 +98,25 @@ require __DIR__ . '/../layout/header.php';
 
 .project-heading p {
     margin: 5px 0 0;
+}
+
+.search-form {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 18px;
+}
+
+.search-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 13px;
+    border: 1px solid #dce3ed;
+    border-radius: 7px;
+    font-size: 13px;
+}
+
+.search-form button {
+    cursor: pointer;
 }
 
 .project-table {
@@ -132,6 +182,11 @@ require __DIR__ . '/../layout/header.php';
     display: flex;
     gap: 7px;
     flex-wrap: wrap;
+    align-items: center;
+}
+
+.action-buttons form {
+    margin: 0;
 }
 
 @media(max-width: 700px) {
@@ -142,6 +197,10 @@ require __DIR__ . '/../layout/header.php';
     .project-heading {
         flex-direction: column;
         align-items: flex-start;
+    }
+
+    .search-form {
+        flex-wrap: wrap;
     }
 }
 </style>
@@ -171,6 +230,32 @@ require __DIR__ . '/../layout/header.php';
         <p class="alert">Data proyek berhasil dihapus.</p>
     <?php endif; ?>
 
+    <?php if (isset($_GET['error'])): ?>
+        <p class="alert">Data proyek gagal dihapus.</p>
+    <?php endif; ?>
+
+    <!-- Form Search -->
+    <form method="GET" action="index.php" class="search-form">
+
+        <input
+            type="text"
+            name="search"
+            placeholder="Cari ID, nama project, customer, penanggung jawab, atau status..."
+            value="<?= htmlspecialchars($search) ?>"
+        >
+
+        <button type="submit" class="btn">
+            Cari
+        </button>
+
+        <?php if ($search !== ''): ?>
+            <a href="index.php" class="btn secondary">
+                Reset
+            </a>
+        <?php endif; ?>
+
+    </form>
+
     <div class="project-table">
 
         <table>
@@ -194,7 +279,11 @@ require __DIR__ . '/../layout/header.php';
 
                     <tr>
                         <td colspan="8" class="empty-data">
-                            Belum ada proyek yang terdaftar.
+                            <?php if ($search !== ''): ?>
+                                Data project tidak ditemukan.
+                            <?php else: ?>
+                                Belum ada proyek yang terdaftar.
+                            <?php endif; ?>
                         </td>
                     </tr>
 
@@ -251,13 +340,21 @@ require __DIR__ . '/../layout/header.php';
                                         Edit
                                     </a>
 
-                                    <a
-                                        href="delete.php?id=<?= urlencode($p['id_project']) ?>"
-                                        class="btn danger small"
-                                        onclick="return confirm('Yakin ingin menghapus proyek ini?')"
+                                    <form
+                                        action="delete.php"
+                                        method="POST"
+                                        onsubmit="return confirm('Yakin ingin menghapus proyek ini?')"
                                     >
-                                        Hapus
-                                    </a>
+                                        <input
+                                            type="hidden"
+                                            name="id_project"
+                                            value="<?= htmlspecialchars($p['id_project']) ?>"
+                                        >
+
+                                        <button type="submit" class="btn danger small">
+                                            Hapus
+                                        </button>
+                                    </form>
 
                                 </div>
                             </td>
